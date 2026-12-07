@@ -27,9 +27,17 @@ class TrabajoService:
         self.repuestos = RepuestoRepository(db)
 
     def crear(self, orden_id: int, descripcion: str, usuario_id: int) -> Trabajo:
-        orden = self.ordenes.obtener(orden_id)
+        orden = self.ordenes.obtener_para_actualizar(orden_id)
         if orden is None:
             raise DomainError(f"la orden {orden_id} no existe")
+        # Una falla encontrada con la orden lista o entregada es un nuevo ingreso
+        # (una orden nueva para el mismo equipo), no un trabajo más: reabrir una
+        # orden tendría que ser una transición explícita y auditable.
+        if orden.estado not in (EstadoOrden.RECIBIDO, EstadoOrden.EN_PROCESO):
+            raise DomainError(
+                f"la orden {orden_id} está en estado '{orden.estado.value}', solo se pueden agregar trabajos "
+                "en 'recibido' o 'en_proceso'"
+            )
         if orden.estado == EstadoOrden.RECIBIDO:
             # El primer trabajo de la orden la saca de 'recibido'.
             orden.estado = EstadoOrden.EN_PROCESO
