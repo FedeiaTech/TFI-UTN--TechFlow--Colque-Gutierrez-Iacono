@@ -47,7 +47,9 @@ El proyecto surge de un relevamiento de campo con talleres de reparación de dis
 | Pagos parciales; total, saldo y estado de pago calculados en vistas SQL, nunca editables a mano | Recorrido sobre el deploy |
 | **Regla:** una orden con saldo pendiente no se puede entregar | Test end-to-end y deploy (responde 400) |
 | **Regla:** el monto de un pago debe ser mayor a 0 | Test automatizado y deploy (responde 422); además, `CHECK` en la base |
+| **Regla:** un pago no puede superar el saldo pendiente (el P0 no modela vuelto ni crédito a favor). La orden se bloquea antes de leer el saldo, así dos pagos simultáneos no pueden dejarlo negativo | Tests automatizados de sobrepago y de dos pagos simultáneos por el saldo completo (solo uno se registra), y deploy (responde 400) |
 | **Regla:** una falla nueva durante la reparación genera otro trabajo sin alterar lo ya aprobado | Escenario de falla nueva sobre el deploy |
+| **Regla:** solo se agregan trabajos a una orden en `recibido` o `en_proceso`; una falla encontrada después de la entrega es un nuevo ingreso (otra orden) | Test automatizado (responde 400) |
 | Historial de cambios de estado de órdenes y trabajos, con usuario y fecha | Se registra en cada transición |
 | Inicio de sesión con JWT: `POST /auth/login` valida contra la tabla `usuarios` (contraseña con bcrypt) y `GET /auth/me` devuelve el usuario del token | Tests automatizados y deploy (credenciales inválidas responden 401) |
 
@@ -56,6 +58,7 @@ El proyecto surge de un relevamiento de campo con talleres de reparación de dis
 Algunas de estas funcionalidades están diseñadas en la documentación de la 2.ª entrega, pero **no forman parte del sistema entregado**:
 
 - **Protección de los endpoints de negocio con el token**: el inicio de sesión funciona, pero las operaciones todavía no exigen el token y el usuario que realiza cada acción se indica con el parámetro `usuario_id`.
+- **Concurrencia al confirmar el uso de un repuesto**: el repuesto se bloquea al descontar el stock, pero el estado del trabajo y de la reserva se leen antes de ese bloqueo. Dos confirmaciones simultáneas sobre el mismo trabajo podrían descontar el stock dos veces; la corrección es bloquear primero el trabajo o la reserva y recién después validar su estado.
 - **Interfaz web**: hay un prototipo en revisión ([PR #5](https://github.com/FedeiaTech/TFI-UTN--TechFlow--Colque-Gutierrez-Iacono/pull/5)), no conectado a la API. El sistema se usa a través de la API y su documentación Swagger.
 - Consultas y listados de órdenes, clientes e historial (la API solo expone el saldo de una orden).
 - Mensaje de estado para enviar por WhatsApp.
@@ -113,7 +116,7 @@ pytest -v
 ```
 
 - `tests/test_vertical_ejecutable.py`: recorre el flujo completo contra una base real y verifica el bloqueo de entrega con saldo pendiente.
-- `tests/test_reglas_negocio.py`: reglas críticas contra la API real: monto mayor que cero, bloqueo de entrega con saldo, reserva sin disponibilidad y dos reservas simultáneas sobre un repuesto con stock 1.
+- `tests/test_reglas_negocio.py`: reglas críticas contra la API real: monto mayor que cero, pago mayor al saldo, dos pagos simultáneos sobre el mismo saldo, bloqueo de entrega con saldo, trabajos sobre una orden entregada, reserva sin disponibilidad y dos reservas simultáneas sobre un repuesto con stock 1.
 - `tests/test_auth.py`: inicio de sesión correcto, credenciales inválidas y acceso a una ruta protegida con y sin token.
 - `tests/test_health.py`: disponibilidad de la API y de la base, sin exponer datos de conexión en los errores.
 

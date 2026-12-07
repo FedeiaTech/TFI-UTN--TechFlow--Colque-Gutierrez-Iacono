@@ -7,7 +7,7 @@
 - **FastAPI** (Python 3.10+)
 - **SQLAlchemy 2.x** (no se usa SQLModel) con **psycopg 3** para persistencia
 - **PostgreSQL** como base de datos
-- Autenticación **OAuth2 + JWT**: en revisión, no incluida en esta versión
+- Autenticación con **JWT**: `POST /auth/login` valida contra la tabla `usuarios` (contraseñas con bcrypt) y `GET /auth/me` devuelve el usuario del token. Los endpoints de negocio todavía no exigen el token: el usuario de cada acción se indica con `usuario_id` (ver [limitaciones](../README.md#no-implementado-en-esta-versión))
 
 ## Arquitectura interna (N-Capas)
 

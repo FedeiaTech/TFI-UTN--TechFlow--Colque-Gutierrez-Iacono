@@ -1,8 +1,8 @@
 # Frontend — TechFlow
 
-> Este directorio contendrá la aplicación frontend a partir de la etapa de implementación (Entrega Final).
+> **El frontend no forma parte de la versión entregada.** El sistema se usa a través de la API REST y su documentación Swagger (ver el [README principal](../README.md)). Este documento describe el diseño previsto como trabajo futuro; hay un prototipo sin conectar a la API en el [PR #5](https://github.com/FedeiaTech/TFI-UTN--TechFlow--Colque-Gutierrez-Iacono/pull/5).
 
-## Stack
+## Stack previsto
 
 - **React 18** + **TypeScript** (via Vite)
 - **Tailwind CSS** para estilos
@@ -27,7 +27,7 @@ frontend/
 └── tsconfig.json
 ```
 
-## Hosting
+## Hosting previsto
 
 Vercel (deploy automático desde GitHub).
 
