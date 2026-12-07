@@ -1,6 +1,8 @@
 # Evidencias de funcionamiento
 
-Ejecuciones reales del 11/11/2026 sobre la API desplegada (https://techflow-api.onrender.com) y la base de datos en Supabase. Los datos de cada recorrido son de demostración.
+Ejecuciones reales sobre la API desplegada (https://techflow-api.onrender.com) y la base de datos en Supabase, del 11/11/2026 salvo  y , regeneradas el 07/12/2026 para la v1.0.1. Los datos de cada recorrido son de demostración.
+
+ se puede reproducir con [](scripts/escenario_falla_nueva.py): cada paso verifica el código HTTP esperado y, si alguno no coincide, el script se detiene sin escribir el archivo.
 
 | Archivo | Qué muestra |
 | --- | --- |
