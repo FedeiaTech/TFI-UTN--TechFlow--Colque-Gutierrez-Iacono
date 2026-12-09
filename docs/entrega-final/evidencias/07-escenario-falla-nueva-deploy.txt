@@ -1,57 +1,63 @@
-# Escenario 2: falla nueva durante la reparación (https://techflow-api.onrender.com/api/v1) - 2026-12-07 17:31
+# Escenario 2: falla nueva durante la reparación (https://techflow-api.onrender.com/api/v1) - 2026-12-09 11:09
 
-Orden 89 creada para el escenario (cliente 93, equipo 93).
+Orden 121 creada para el escenario (cliente 125, equipo 125).
+Las operaciones se hacen con el token de la cuenta de demostración (técnico 6);
+el autor de cada una sale del token, no del pedido.
+
+## Sin token, los endpoints de negocio responden 401
+POST  /clientes  (sin token)
+      -> 401 {"detail":"Not authenticated"}
 
 ## Trabajo 1: conector, diagnosticado, cotizado y aprobado
-POST  /ordenes/89/trabajos
-      -> 201 {"id":92,"orden_id":89,"descripcion":"Cambio de conector","diagnostico":null,"estado_tecnico":"pendiente_diagnostico"}
-PATCH /ordenes/trabajos/92/diagnosticar
-      -> 200 {"id":92,"orden_id":89,"descripcion":"Cambio de conector","diagnostico":"Conector de carga dañado","estado_tecnico":"diagnosticado"}
-POST  /trabajos/92/cotizaciones
-      -> 201 {"id":92,"trabajo_id":92,"numero":1,"estado":"pendiente","motivo_rechazo":null,"creada_en":"2026-12-07T20:31:43.134713Z","decidida_en":null}
-PATCH /cotizaciones/92/decidir
-      -> 200 {"id":92,"trabajo_id":92,"numero":1,"estado":"aprobada","motivo_rechazo":null,"creada_en":"2026-12-07T20:31:43.134713Z","decidida_en":"2026-12-07T20:31:44.106370Z"}
-GET   /ordenes/89/saldo
-      -> 200 {"orden_id":89,"total_aprobado":"8000.00","total_pagado":"0.00","saldo":"8000.00","estado_pago":"pendiente"}
+POST  /ordenes/121/trabajos
+      -> 201 {"id":120,"orden_id":121,"descripcion":"Cambio de conector","diagnostico":null,"estado_tecnico":"pendiente_diagnostico"}
+PATCH /ordenes/trabajos/120/diagnosticar
+      -> 200 {"id":120,"orden_id":121,"descripcion":"Cambio de conector","diagnostico":"Conector de carga dañado","estado_tecnico":"diagnosticado"}
+POST  /trabajos/120/cotizaciones
+      -> 201 {"id":117,"trabajo_id":120,"numero":1,"estado":"pendiente","motivo_rechazo":null,"creada_en":"2026-12-09T14:09:14.933423Z","decidida_en":null}
+PATCH /cotizaciones/117/decidir
+      -> 200 {"id":117,"trabajo_id":120,"numero":1,"estado":"aprobada","motivo_rechazo":null,"creada_en":"2026-12-09T14:09:14.933423Z","decidida_en":"2026-12-09T14:09:16.024487Z"}
+GET   /ordenes/121/saldo
+      -> 200 {"orden_id":121,"total_aprobado":"8000.00","total_pagado":"0.00","saldo":"8000.00","estado_pago":"pendiente"}
 
 ## Durante la reparación aparece una falla nueva: Trabajo 2 (la orden está en_proceso)
-POST  /ordenes/89/trabajos
-      -> 201 {"id":93,"orden_id":89,"descripcion":"Pantalla con líneas (hallazgo)","diagnostico":null,"estado_tecnico":"pendiente_diagnostico"}
-PATCH /ordenes/trabajos/93/diagnosticar
-      -> 200 {"id":93,"orden_id":89,"descripcion":"Pantalla con líneas (hallazgo)","diagnostico":"Display dañado","estado_tecnico":"diagnosticado"}
-POST  /trabajos/93/cotizaciones
-      -> 201 {"id":93,"trabajo_id":93,"numero":1,"estado":"pendiente","motivo_rechazo":null,"creada_en":"2026-12-07T20:31:47.098610Z","decidida_en":null}
+POST  /ordenes/121/trabajos
+      -> 201 {"id":121,"orden_id":121,"descripcion":"Pantalla con líneas (hallazgo)","diagnostico":null,"estado_tecnico":"pendiente_diagnostico"}
+PATCH /ordenes/trabajos/121/diagnosticar
+      -> 200 {"id":121,"orden_id":121,"descripcion":"Pantalla con líneas (hallazgo)","diagnostico":"Display dañado","estado_tecnico":"diagnosticado"}
+POST  /trabajos/121/cotizaciones
+      -> 201 {"id":118,"trabajo_id":121,"numero":1,"estado":"pendiente","motivo_rechazo":null,"creada_en":"2026-12-09T14:09:18.891700Z","decidida_en":null}
 
 ## Con la cotización del trabajo 2 pendiente, el total aprobado NO cambia
-GET   /ordenes/89/saldo
-      -> 200 {"orden_id":89,"total_aprobado":"8000.00","total_pagado":"0.00","saldo":"8000.00","estado_pago":"pendiente"}
+GET   /ordenes/121/saldo
+      -> 200 {"orden_id":121,"total_aprobado":"8000.00","total_pagado":"0.00","saldo":"8000.00","estado_pago":"pendiente"}
 
 ## El trabajo 1 sigue su curso: se termina sin esperar al trabajo 2
-POST  /trabajos/92/confirmar-uso
+POST  /trabajos/120/confirmar-uso
       -> 204 
 
 ## El cliente rechaza el trabajo 2: el total aprobado sigue siendo solo el del trabajo 1
-PATCH /cotizaciones/93/decidir
-      -> 200 {"id":93,"trabajo_id":93,"numero":1,"estado":"rechazada","motivo_rechazo":"El cliente no quiere cambiar la pantalla","creada_en":"2026-12-07T20:31:47.098610Z","decidida_en":"2026-12-07T20:31:49.787729Z"}
-GET   /ordenes/89/saldo
-      -> 200 {"orden_id":89,"total_aprobado":"8000.00","total_pagado":"0.00","saldo":"8000.00","estado_pago":"pendiente"}
+PATCH /cotizaciones/118/decidir
+      -> 200 {"id":118,"trabajo_id":121,"numero":1,"estado":"rechazada","motivo_rechazo":"El cliente no quiere cambiar la pantalla","creada_en":"2026-12-09T14:09:18.891700Z","decidida_en":"2026-12-09T14:09:21.202944Z"}
+GET   /ordenes/121/saldo
+      -> 200 {"orden_id":121,"total_aprobado":"8000.00","total_pagado":"0.00","saldo":"8000.00","estado_pago":"pendiente"}
 
 ## Con todos los trabajos terminados la orden está lista, pero con saldo pendiente no se entrega
-PATCH /ordenes/89/entregar
+PATCH /ordenes/121/entregar
       -> 400 {"detail":"no se puede entregar la orden con saldo pendiente ($8000.00)"}
 
 ## Un pago mayor al saldo se rechaza; el pago exacto deja el saldo en cero
-POST  /ordenes/89/pagos
+POST  /ordenes/121/pagos
       -> 400 {"detail":"el pago de $9000 supera el saldo pendiente ($8000.00)"}
-POST  /ordenes/89/pagos
-      -> 201 {"id":37,"orden_id":89,"monto":"8000.00","registrado_por":6,"pagado_en":"2026-12-07T20:31:52.306668Z"}
-GET   /ordenes/89/saldo
-      -> 200 {"orden_id":89,"total_aprobado":"8000.00","total_pagado":"8000.00","saldo":"0.00","estado_pago":"pagado"}
+POST  /ordenes/121/pagos
+      -> 201 {"id":48,"orden_id":121,"monto":"8000.00","registrado_por":6,"pagado_en":"2026-12-09T14:09:24.122176Z"}
+GET   /ordenes/121/saldo
+      -> 200 {"orden_id":121,"total_aprobado":"8000.00","total_pagado":"8000.00","saldo":"0.00","estado_pago":"pagado"}
 
 ## Con saldo cero se entrega, con resultado 'parcial' (un trabajo terminado, uno cancelado)
-PATCH /ordenes/89/entregar
-      -> 200 {"id":89,"equipo_id":93,"tecnico_id":6,"falla_reportada":"No carga","estado_fisico_ingreso":"Sin daños visibles","accesorios_entregados":null,"estado":"entregado","resultado":"parcial","fecha_listo":"2026-12-07T20:31:50.043400Z"}
+PATCH /ordenes/121/entregar
+      -> 200 {"id":121,"equipo_id":125,"tecnico_id":6,"falla_reportada":"No carga","estado_fisico_ingreso":"Sin daños visibles","accesorios_entregados":null,"estado":"entregado","resultado":"parcial","fecha_listo":"2026-12-09T14:09:21.490476Z"}
 
 ## Una falla encontrada después de la entrega no se agrega a esta orden: es un nuevo ingreso
-POST  /ordenes/89/trabajos
-      -> 400 {"detail":"la orden 89 está en estado 'entregado', solo se pueden agregar trabajos en 'recibido' o 'en_proceso'"}
+POST  /ordenes/121/trabajos
+      -> 400 {"detail":"la orden 121 está en estado 'entregado', solo se pueden agregar trabajos en 'recibido' o 'en_proceso'"}
