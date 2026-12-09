@@ -7,7 +7,7 @@
 - **FastAPI** (Python 3.10+)
 - **SQLAlchemy 2.x** (no se usa SQLModel) con **psycopg 3** para persistencia
 - **PostgreSQL** como base de datos
-- Autenticación con **JWT**: `POST /auth/login` valida contra la tabla `usuarios` (contraseñas con bcrypt) y `GET /auth/me` devuelve el usuario del token. Los endpoints de negocio todavía no exigen el token: el usuario de cada acción se indica con `usuario_id` (ver [limitaciones](../README.md#no-implementado-en-esta-versión))
+- Autenticación con **JWT**: `POST /auth/login` valida contra la tabla `usuarios` (contraseñas con bcrypt) y `GET /auth/me` devuelve el usuario del token. Todos los endpoints de negocio exigen el token (401 sin él) y el autor de cada operación es el usuario del token (`current_user.id`), separado del técnico responsable de la orden
 
 ## Arquitectura interna (N-Capas)
 
