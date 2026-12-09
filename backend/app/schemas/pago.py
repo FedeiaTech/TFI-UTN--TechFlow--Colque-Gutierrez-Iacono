@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class PagoCreate(BaseModel):
     monto: Decimal = Field(gt=0)
-    registrado_por: int
 
 
 class PagoRead(BaseModel):

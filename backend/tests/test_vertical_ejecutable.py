@@ -16,6 +16,7 @@ from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from app.database.session import get_engine
+from app.core.security import create_access_token
 from app.main import app
 from app.models import CategoriaRepuesto, Repuesto, Usuario
 
@@ -38,7 +39,9 @@ def usuario_id() -> int:
         )
         new_id = result.scalar_one()
         session.commit()
-        return new_id
+    # Las pruebas operan autenticadas como este usuario: el autor sale del token.
+    client.headers["Authorization"] = f"Bearer {create_access_token(data={'sub': str(new_id)})}"
+    return new_id
 
 
 @pytest.fixture
@@ -86,7 +89,6 @@ def test_vertical_ejecutable_completo(usuario_id: int, repuesto_id: int):
 
     trabajo = client.post(
         f"/api/v1/ordenes/{orden_id}/trabajos",
-        params={"usuario_id": usuario_id},
         json={"descripcion": "Reemplazo de pantalla"},
     )
     assert trabajo.status_code == 201
@@ -94,7 +96,6 @@ def test_vertical_ejecutable_completo(usuario_id: int, repuesto_id: int):
 
     diagnostico = client.patch(
         f"/api/v1/ordenes/trabajos/{trabajo_id}/diagnosticar",
-        params={"usuario_id": usuario_id},
         json={"diagnostico": "Pantalla rota, requiere repuesto"},
     )
     assert diagnostico.status_code == 200
@@ -102,7 +103,6 @@ def test_vertical_ejecutable_completo(usuario_id: int, repuesto_id: int):
 
     cotizacion = client.post(
         f"/api/v1/trabajos/{trabajo_id}/cotizaciones",
-        params={"usuario_id": usuario_id},
         json={
             "items": [
                 {
@@ -120,14 +120,13 @@ def test_vertical_ejecutable_completo(usuario_id: int, repuesto_id: int):
 
     decision = client.patch(
         f"/api/v1/cotizaciones/{cotizacion_id}/decidir",
-        params={"usuario_id": usuario_id},
         json={"aprobar": True},
     )
     assert decision.status_code == 200
     assert decision.json()["estado"] == "aprobada"
 
     confirmar = client.post(
-        f"/api/v1/trabajos/{trabajo_id}/confirmar-uso", params={"usuario_id": usuario_id}
+        f"/api/v1/trabajos/{trabajo_id}/confirmar-uso"
     )
     assert confirmar.status_code == 204
 
@@ -139,15 +138,15 @@ def test_vertical_ejecutable_completo(usuario_id: int, repuesto_id: int):
 
     # Entregar antes de pagar debe fallar: regla 8, saldo pendiente bloquea entrega.
     entrega_bloqueada = client.patch(
-        f"/api/v1/ordenes/{orden_id}/entregar", params={"usuario_id": usuario_id}
+        f"/api/v1/ordenes/{orden_id}/entregar"
     )
     assert entrega_bloqueada.status_code == 400
     assert "saldo pendiente" in entrega_bloqueada.json()["detail"]
 
-    pago = client.post(f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "15000.00", "registrado_por": usuario_id})
+    pago = client.post(f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "15000.00"})
     assert pago.status_code == 201
 
-    entrega = client.patch(f"/api/v1/ordenes/{orden_id}/entregar", params={"usuario_id": usuario_id})
+    entrega = client.patch(f"/api/v1/ordenes/{orden_id}/entregar")
     assert entrega.status_code == 200
     assert entrega.json()["estado"] == "entregado"
     assert entrega.json()["resultado"] == "reparado"

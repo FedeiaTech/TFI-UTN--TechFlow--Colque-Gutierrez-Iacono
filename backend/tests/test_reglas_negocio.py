@@ -17,6 +17,7 @@ from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_engine
+from app.core.security import create_access_token
 from app.main import app
 from app.models.enums import EstadoReserva, EstadoTecnicoTrabajo
 from app.models import CategoriaRepuesto, HistorialEstadoTrabajo, Repuesto, RepuestoReserva, Usuario
@@ -40,7 +41,9 @@ def usuario_id() -> int:
         )
         new_id = result.scalar_one()
         session.commit()
-        return new_id
+    # Las pruebas operan autenticadas como este usuario: el autor sale del token.
+    client.headers["Authorization"] = f"Bearer {create_access_token(data={'sub': str(new_id)})}"
+    return new_id
 
 
 @pytest.fixture
@@ -92,7 +95,6 @@ def _crear_orden_y_trabajo(usuario_id: int):
 
     trab = client.post(
         f"/api/v1/ordenes/{orden_id}/trabajos",
-        params={"usuario_id": usuario_id},
         json={"descripcion": "Reparación técnica"},
     )
     assert trab.status_code == 201
@@ -100,7 +102,6 @@ def _crear_orden_y_trabajo(usuario_id: int):
 
     diag = client.patch(
         f"/api/v1/ordenes/trabajos/{trabajo_id}/diagnosticar",
-        params={"usuario_id": usuario_id},
         json={"diagnostico": "Revisado ok"},
     )
     assert diag.status_code == 200
@@ -108,8 +109,8 @@ def _crear_orden_y_trabajo(usuario_id: int):
     return orden_id, trabajo_id
 
 
-def test_regla_pago_monto_debe_ser_mayor_a_cero():
-    """Valida que la API rechace pagos con monto <= 0 devolviendo 422."""
+def test_regla_pago_monto_debe_ser_mayor_a_cero(usuario_id: int):
+    """Valida que la API rechace pagos con monto <= 0 devolviendo 422 (con un usuario autenticado)."""
     response = client.post("/api/v1/ordenes/1/pagos", json={"monto": 0})
     assert response.status_code == 422
 
@@ -121,7 +122,6 @@ def test_regla_bloqueo_entrega_con_saldo_pendiente(usuario_id: int, repuesto_sto
     # Cotizar
     cot = client.post(
         f"/api/v1/trabajos/{trabajo_id}/cotizaciones",
-        params={"usuario_id": usuario_id},
         json={
             "items": [
                 {
@@ -140,17 +140,16 @@ def test_regla_bloqueo_entrega_con_saldo_pendiente(usuario_id: int, repuesto_sto
     # Aprobar cotización
     dec = client.patch(
         f"/api/v1/cotizaciones/{cotizacion_id}/decidir",
-        params={"usuario_id": usuario_id},
         json={"aprobar": True},
     )
     assert dec.status_code == 200
 
     # Confirmar uso -> pasa la orden a 'listo'
-    conf = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso", params={"usuario_id": usuario_id})
+    conf = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso")
     assert conf.status_code == 204
 
     # Intentar entregar con saldo pendiente -> HTTP 400
-    entrega = client.patch(f"/api/v1/ordenes/{orden_id}/entregar", params={"usuario_id": usuario_id})
+    entrega = client.patch(f"/api/v1/ordenes/{orden_id}/entregar")
     assert entrega.status_code == 400
     assert "saldo pendiente" in entrega.json()["detail"].lower()
 
@@ -162,7 +161,6 @@ def test_regla_reserva_repuesto_sin_disponibilidad(usuario_id: int, repuesto_sto
     # El repuesto tiene stock 1, solicitamos 5 unidades
     response = client.post(
         f"/api/v1/trabajos/{trabajo_id}/cotizaciones",
-        params={"usuario_id": usuario_id},
         json={
             "items": [
                 {
@@ -191,7 +189,6 @@ def test_regla_concurrencia_dos_reservas_simultaneas_stock_uno(usuario_id: int, 
     def intentar_reserva(t_id: int):
         resp = client.post(
             f"/api/v1/trabajos/{t_id}/cotizaciones",
-            params={"usuario_id": usuario_id},
             json={
                 "items": [
                     {
@@ -224,7 +221,6 @@ def _trabajo_en_reparacion(usuario_id: int, repuesto_id: int, precio: str = "100
     orden_id, trabajo_id = _crear_orden_y_trabajo(usuario_id)
     cot = client.post(
         f"/api/v1/trabajos/{trabajo_id}/cotizaciones",
-        params={"usuario_id": usuario_id},
         json={
             "items": [
                 {
@@ -240,7 +236,6 @@ def _trabajo_en_reparacion(usuario_id: int, repuesto_id: int, precio: str = "100
     assert cot.status_code == 201
     dec = client.patch(
         f"/api/v1/cotizaciones/{cot.json()['id']}/decidir",
-        params={"usuario_id": usuario_id},
         json={"aprobar": True},
     )
     assert dec.status_code == 200
@@ -250,7 +245,7 @@ def _trabajo_en_reparacion(usuario_id: int, repuesto_id: int, precio: str = "100
 def _orden_lista_con_saldo(usuario_id: int, repuesto_id: int, precio: str = "10000.00") -> int:
     """Lleva una orden hasta 'listo' con una cotización aprobada por `precio` y sin pagos."""
     orden_id, trabajo_id = _trabajo_en_reparacion(usuario_id, repuesto_id, precio)
-    conf = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso", params={"usuario_id": usuario_id})
+    conf = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso")
     assert conf.status_code == 204
     return orden_id
 
@@ -261,7 +256,7 @@ def test_regla_pago_no_puede_superar_el_saldo(usuario_id: int, repuesto_stock_un
     orden_id = _orden_lista_con_saldo(usuario_id, repuesto_stock_uno_id)
 
     sobrepago = client.post(
-        f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "15000.00", "registrado_por": usuario_id}
+        f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "15000.00"}
     )
     assert sobrepago.status_code == 400
     assert "supera el saldo" in sobrepago.json()["detail"].lower()
@@ -271,7 +266,7 @@ def test_regla_pago_no_puede_superar_el_saldo(usuario_id: int, repuesto_stock_un
     assert saldo["saldo"] == "10000.00"
 
     exacto = client.post(
-        f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "10000.00", "registrado_por": usuario_id}
+        f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "10000.00"}
     )
     assert exacto.status_code == 201
     assert client.get(f"/api/v1/ordenes/{orden_id}/saldo").json()["saldo"] == "0.00"
@@ -287,7 +282,7 @@ def test_regla_concurrencia_dos_pagos_simultaneos_sobre_el_mismo_saldo(
 
     def pagar():
         resp = client.post(
-            f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "10000.00", "registrado_por": usuario_id}
+            f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "10000.00"}
         )
         resultados.append(resp.status_code)
 
@@ -308,15 +303,14 @@ def test_regla_no_se_crean_trabajos_en_una_orden_entregada(usuario_id: int, repu
     ingreso (nueva orden), no un trabajo más sobre la orden cerrada (HTTP 400)."""
     orden_id = _orden_lista_con_saldo(usuario_id, repuesto_stock_uno_id)
     pago = client.post(
-        f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "10000.00", "registrado_por": usuario_id}
+        f"/api/v1/ordenes/{orden_id}/pagos", json={"monto": "10000.00"}
     )
     assert pago.status_code == 201
-    entrega = client.patch(f"/api/v1/ordenes/{orden_id}/entregar", params={"usuario_id": usuario_id})
+    entrega = client.patch(f"/api/v1/ordenes/{orden_id}/entregar")
     assert entrega.status_code == 200
 
     trabajo = client.post(
         f"/api/v1/ordenes/{orden_id}/trabajos",
-        params={"usuario_id": usuario_id},
         json={"descripcion": "Falla encontrada después de la entrega"},
     )
     assert trabajo.status_code == 400
@@ -333,7 +327,7 @@ def test_regla_concurrencia_dos_confirmar_uso_simultaneos(usuario_id: int, repue
 
     def confirmar():
         largada.wait()
-        resp = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso", params={"usuario_id": usuario_id})
+        resp = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso")
         resultados.append(resp.status_code)
 
     hilos = [threading.Thread(target=confirmar) for _ in range(2)]

@@ -13,7 +13,7 @@ class PagoService:
         self.pagos = PagoRepository(db)
         self.ordenes = OrdenRepository(db)
 
-    def registrar(self, orden_id: int, data: PagoCreate) -> Pago:
+    def registrar(self, orden_id: int, data: PagoCreate, usuario_id: int) -> Pago:
         # Se bloquea la fila de la orden antes de leer el saldo: dos pagos
         # simultáneos sobre la misma orden quedan en serie, y el segundo ve el
         # saldo que dejó el primero (sin esto, ambos podrían pasar el control).
@@ -26,7 +26,7 @@ class PagoService:
         saldo = self.pagos.saldo(orden_id).saldo
         if data.monto > saldo:
             raise DomainError(f"el pago de ${data.monto} supera el saldo pendiente (${saldo})")
-        pago = self.pagos.crear(orden_id=orden_id, monto=data.monto, registrado_por=data.registrado_por)
+        pago = self.pagos.crear(orden_id=orden_id, monto=data.monto, registrado_por=usuario_id)
         self.db.commit()
         self.db.refresh(pago)
         return pago
