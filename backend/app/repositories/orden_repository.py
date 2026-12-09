@@ -50,6 +50,11 @@ class TrabajoRepository:
     def obtener(self, trabajo_id: int) -> Trabajo | None:
         return self.db.get(Trabajo, trabajo_id)
 
+    def obtener_para_actualizar(self, trabajo_id: int) -> Trabajo | None:
+        """Bloquea la fila del trabajo para que dos operaciones no validen su estado a la vez."""
+        stmt = select(Trabajo).where(Trabajo.id == trabajo_id).with_for_update()
+        return self.db.execute(stmt).scalar_one_or_none()
+
     def listar_por_orden(self, orden_id: int) -> list[Trabajo]:
         stmt = select(Trabajo).where(Trabajo.orden_id == orden_id)
         return list(self.db.execute(stmt).scalars())

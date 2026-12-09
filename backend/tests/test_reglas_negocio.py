@@ -6,18 +6,20 @@ Cubre:
 4. Concurrencia: dos reservas simultáneas sobre stock = 1 (solo una pasa).
 5. Un pago no puede superar el saldo pendiente (HTTP 400), tampoco con dos pagos simultáneos.
 6. No se crean trabajos en una orden que no está en 'recibido' o 'en_proceso' (HTTP 400).
+7. Concurrencia: dos confirmar-uso simultáneos sobre el mismo trabajo (solo uno pasa, el stock baja una vez).
 """
 
 import os
 import threading
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import insert
+from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_engine
 from app.main import app
-from app.models import CategoriaRepuesto, Repuesto, Usuario
+from app.models.enums import EstadoReserva, EstadoTecnicoTrabajo
+from app.models import CategoriaRepuesto, HistorialEstadoTrabajo, Repuesto, RepuestoReserva, Usuario
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -217,8 +219,8 @@ def test_regla_concurrencia_dos_reservas_simultaneas_stock_uno(usuario_id: int, 
     assert len(exitos) == 1, f"Fallo de concurrencia: pasaron {len(exitos)} de 2 (códigos: {resultados})"
 
 
-def _orden_lista_con_saldo(usuario_id: int, repuesto_id: int, precio: str = "10000.00") -> int:
-    """Lleva una orden hasta 'listo' con una cotización aprobada por `precio` y sin pagos."""
+def _trabajo_en_reparacion(usuario_id: int, repuesto_id: int, precio: str = "10000.00") -> tuple[int, int]:
+    """Lleva un trabajo hasta 'en_reparacion': cotización con un repuesto reservado y aprobada."""
     orden_id, trabajo_id = _crear_orden_y_trabajo(usuario_id)
     cot = client.post(
         f"/api/v1/trabajos/{trabajo_id}/cotizaciones",
@@ -242,6 +244,12 @@ def _orden_lista_con_saldo(usuario_id: int, repuesto_id: int, precio: str = "100
         json={"aprobar": True},
     )
     assert dec.status_code == 200
+    return orden_id, trabajo_id
+
+
+def _orden_lista_con_saldo(usuario_id: int, repuesto_id: int, precio: str = "10000.00") -> int:
+    """Lleva una orden hasta 'listo' con una cotización aprobada por `precio` y sin pagos."""
+    orden_id, trabajo_id = _trabajo_en_reparacion(usuario_id, repuesto_id, precio)
     conf = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso", params={"usuario_id": usuario_id})
     assert conf.status_code == 204
     return orden_id
@@ -313,3 +321,41 @@ def test_regla_no_se_crean_trabajos_en_una_orden_entregada(usuario_id: int, repu
     )
     assert trabajo.status_code == 400
     assert "recibido" in trabajo.json()["detail"].lower()
+
+
+def test_regla_concurrencia_dos_confirmar_uso_simultaneos(usuario_id: int, repuesto_stock_uno_id: int):
+    """Dos confirmar-uso a la vez sobre el mismo trabajo: solo uno tiene éxito, el stock
+    baja una única vez, la reserva queda utilizada una sola vez y el trabajo termina una vez."""
+    _, trabajo_id = _trabajo_en_reparacion(usuario_id, repuesto_stock_uno_id)
+
+    resultados = []
+    largada = threading.Barrier(2)
+
+    def confirmar():
+        largada.wait()
+        resp = client.post(f"/api/v1/trabajos/{trabajo_id}/confirmar-uso", params={"usuario_id": usuario_id})
+        resultados.append(resp.status_code)
+
+    hilos = [threading.Thread(target=confirmar) for _ in range(2)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+
+    assert sorted(resultados) == [204, 400], f"códigos: {resultados}"
+    with Session(get_engine()) as session:
+        stock = session.execute(select(Repuesto.stock_total).where(Repuesto.id == repuesto_stock_uno_id)).scalar_one()
+        utilizadas = session.execute(
+            select(func.count()).where(
+                RepuestoReserva.repuesto_id == repuesto_stock_uno_id, RepuestoReserva.estado == EstadoReserva.UTILIZADA
+            )
+        ).scalar_one()
+        terminados = session.execute(
+            select(func.count()).where(
+                HistorialEstadoTrabajo.entidad_id == trabajo_id,
+                HistorialEstadoTrabajo.estado_nuevo == EstadoTecnicoTrabajo.TERMINADO,
+            )
+        ).scalar_one()
+    assert stock == 0
+    assert utilizadas == 1
+    assert terminados == 1

@@ -92,9 +92,11 @@ class CotizacionService:
     def confirmar_uso(self, trabajo_id: int, usuario_id: int) -> None:
         """Reparación terminada: en una sola transacción, cada reserva pasa a
         'utilizada' y se decrementa repuestos.stock_total (regla: deben ocurrir
-        juntas). El FOR UPDATE sobre el repuesto es lo que vuelve seguro este
-        decremento frente a confirmaciones concurrentes sobre el mismo repuesto."""
-        trabajo = self.trabajos.obtener(trabajo_id)
+        juntas). Orden de bloqueo: trabajo, reserva, repuesto. Cada fila se bloquea
+        ANTES de validar su estado: si dos confirmaciones llegan a la vez, la segunda
+        espera al trabajo, lo ve 'terminado' y se rechaza (sin el lock, las dos
+        validaban 'en_reparacion' y ambas descontaban stock)."""
+        trabajo = self.trabajos.obtener_para_actualizar(trabajo_id)
         if trabajo is None:
             raise DomainError(f"el trabajo {trabajo_id} no existe")
         if trabajo.estado_tecnico != EstadoTecnicoTrabajo.EN_REPARACION:
@@ -111,7 +113,7 @@ class CotizacionService:
         for item in self.cotizaciones.items(cotizacion.id):
             if item.tipo != TipoItemCotizacion.REPUESTO:
                 continue
-            reserva = self.repuestos.obtener_reserva_por_item(item.id)
+            reserva = self.repuestos.obtener_reserva_por_item_para_actualizar(item.id)
             if reserva is None or reserva.estado != EstadoReserva.RESERVADA:
                 raise DomainError(f"el ítem {item.id} no tiene una reserva en estado 'reservada'")
             repuesto = self.repuestos.obtener_para_actualizar(item.repuesto_id)

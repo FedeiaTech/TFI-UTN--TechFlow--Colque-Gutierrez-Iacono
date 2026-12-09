@@ -62,3 +62,12 @@ class RepuestoRepository:
     def obtener_reserva_por_item(self, cotizacion_item_id: int) -> RepuestoReserva | None:
         stmt = select(RepuestoReserva).where(RepuestoReserva.cotizacion_item_id == cotizacion_item_id)
         return self.db.execute(stmt).scalar_one_or_none()
+
+    def obtener_reserva_por_item_para_actualizar(self, cotizacion_item_id: int) -> RepuestoReserva | None:
+        """Bloquea la reserva antes de validar que siga en 'reservada'."""
+        stmt = (
+            select(RepuestoReserva)
+            .where(RepuestoReserva.cotizacion_item_id == cotizacion_item_id)
+            .with_for_update()
+        )
+        return self.db.execute(stmt).scalar_one_or_none()
